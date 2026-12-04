@@ -1,6 +1,6 @@
 name: saf_stream
 description: Read and write Android SAF `DocumentFile`.
-version: 4.0.3
+version: 4.1.0
 homepage: https://github.com/flutter-cavalry/saf_stream
 
 environment:
@@ -13,6 +13,7 @@ dependencies:
   plugin_platform_interface: ^2.0.2
   # Used to call into the Android-side SafStreamJni bridge directly
   jni: ^1.0.2
+  random_access_source: ^5.1.0
 
 dev_dependencies:
   flutter_test:

@@ -1,6 +1,8 @@
 package com.fluttercavalry.saf_stream
 
 import android.content.Context
+import android.os.ParcelFileDescriptor
+import android.util.Log
 import androidx.core.net.toUri
 import androidx.documentfile.provider.DocumentFile
 import io.flutter.embedding.engine.plugins.FlutterPlugin
@@ -14,6 +16,8 @@ import kotlinx.coroutines.launch
 import java.io.File
 import java.io.FileInputStream
 import java.io.OutputStream
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 /** SafStreamPlugin */
 class SafStreamPlugin :
@@ -26,8 +30,12 @@ class SafStreamPlugin :
     private lateinit var channel: MethodChannel
     private lateinit var context: Context
     private var pluginBinding: FlutterPlugin.FlutterPluginBinding? = null
+    private val randomAccessSessions = ConcurrentHashMap<String, RandomAccessSession>()
+    private val randomAccessLock = Any()
+    private var detached = false
 
     override fun onAttachedToEngine(flutterPluginBinding: FlutterPlugin.FlutterPluginBinding) {
+        synchronized(randomAccessLock) { detached = false }
         pluginBinding = flutterPluginBinding
         context = flutterPluginBinding.applicationContext
         // Hand the Android Context to the JNI bridge so methods called
@@ -43,6 +51,68 @@ class SafStreamPlugin :
         result: Result,
     ) {
         when (call.method) {
+            "openRandomAccessSource",
+            "randomAccessLength",
+            "randomAccessPosition",
+            "randomAccessSeek",
+            "randomAccessRead",
+            "closeRandomAccessSource",
+            -> {
+                CoroutineScope(Dispatchers.IO).launch {
+                    try {
+                        val value: Any = if (call.method == "openRandomAccessSource") {
+                            val uri = requireNotNull(call.argument<String>("fileUri")).toUri()
+                            val descriptor = context.contentResolver.openAssetFileDescriptor(uri, "r")
+                                ?: throw IllegalStateException("Failed to open document")
+                            val source = try {
+                                val length = descriptor.length
+                                require(length >= 0) { "Random access requires a known document length" }
+                                RandomAccessSession(
+                                    ParcelFileDescriptor.AutoCloseInputStream(descriptor.parcelFileDescriptor),
+                                    descriptor.startOffset,
+                                    length,
+                                )
+                            } catch (error: Exception) {
+                                descriptor.close()
+                                throw error
+                            }
+                            val session = UUID.randomUUID().toString()
+                            synchronized(randomAccessLock) {
+                                if (detached) {
+                                    source.close()
+                                    throw IllegalStateException("Plugin has detached")
+                                }
+                                randomAccessSessions[session] = source
+                            }
+                            session
+                        } else {
+                            val session = requireNotNull(call.argument<String>("session"))
+                            val source = randomAccessSessions[session]
+                                ?: throw IllegalStateException("Random access session not found")
+                            when (call.method) {
+                                "randomAccessLength" -> source.length()
+                                "randomAccessPosition" -> source.position()
+                                "randomAccessSeek" -> {
+                                    source.seek(requireNotNull(call.argument<Number>("position")).toLong())
+                                    true
+                                }
+                                "randomAccessRead" -> source.read(requireNotNull(call.argument<Int>("count")))
+                                else -> {
+                                    source.close()
+                                    randomAccessSessions.remove(session, source)
+                                    true
+                                }
+                            }
+                        }
+                        launch(Dispatchers.Main) { result.success(value) }
+                    } catch (err: Exception) {
+                        launch(Dispatchers.Main) {
+                            result.error("RandomAccessError", err.message, null)
+                        }
+                    }
+                }
+            }
+
             "readFileStream" -> {
                 // Only opens the stream and registers it with the JNI bridge
                 // under `session`. Actual chunk reads happen via direct JNI
@@ -329,6 +399,17 @@ class SafStreamPlugin :
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         channel.setMethodCallHandler(null)
+        synchronized(randomAccessLock) {
+            detached = true
+            randomAccessSessions.values.forEach {
+                try {
+                    it.close()
+                } catch (error: Exception) {
+                    Log.w("SafStreamPlugin", "Failed to close random access source", error)
+                }
+            }
+            randomAccessSessions.clear()
+        }
     }
 
     private fun createOutStreamFromDir(

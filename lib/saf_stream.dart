@@ -1,8 +1,20 @@
 import 'dart:typed_data';
 
+import 'package:random_access_source/random_access_source.dart';
+
 import 'saf_stream_platform_interface.dart';
 
 class SafStream {
+  /// Opens [uri] for random access without copying the document.
+  ///
+  /// The provider must supply a seekable descriptor with a known length, which
+  /// is captured when the source is opened.
+  /// Close the returned source when finished, and await each operation before
+  /// starting another on the same source.
+  Future<RandomAccessSource> readRandomAccessSource(String uri) {
+    return SafStreamPlatform.instance.readRandomAccessSource(uri);
+  }
+
   /// Returns a stream of bytes read from the file identified by [uri].
   ///
   /// If provided, [bufferSize] sets the number of bytes read per chunk, and

@@ -7,7 +7,6 @@ import 'package:flutter/material.dart';
 import 'package:saf_stream/saf_stream.dart';
 import 'package:saf_stream/saf_stream_platform_interface.dart';
 import 'package:saf_util/saf_util.dart';
-import 'package:saf_util/saf_util_platform_interface.dart';
 import 'package:tmp_path/tmp_path.dart';
 
 void main() {
@@ -123,6 +122,11 @@ class _MyAppState extends State<MyApp> {
                                         _readCustomFileStream(f.uri),
                                     child: const Text('Read custom stream')),
                                 OutlinedButton(
+                                    onPressed: () =>
+                                        _readRandomAccessSource(f.uri),
+                                    child: const Text(
+                                        'Read random access source')),
+                                OutlinedButton(
                                     onPressed: () => _copyToLocalFile(f.uri),
                                     child: const Text('Copy to local file')),
                               ],
@@ -204,6 +208,38 @@ class _MyAppState extends State<MyApp> {
       }
       await _safStreamPlugin.endReadCustomFileStream(session);
     } catch (err) {
+      setState(() {
+        _output = err.toString();
+      });
+    }
+  }
+
+  Future<void> _readRandomAccessSource(String uri) async {
+    try {
+      _clearOutput();
+      final source = await _safStreamPlugin.readRandomAccessSource(uri);
+      try {
+        final length = await source.length();
+        final offset = length ~/ 2;
+        await source.mustSeek(offset);
+        final middle = await source.read(16);
+        await source.mustSeek(0);
+        final beginning = await source.read(16);
+        if (!mounted) {
+          return;
+        }
+        setState(() {
+          _output = 'Length: $length bytes\n'
+              'Bytes at offset $offset: $middle\n'
+              'Bytes at offset 0: $beginning';
+        });
+      } finally {
+        await source.close();
+      }
+    } catch (err) {
+      if (!mounted) {
+        return;
+      }
       setState(() {
         _output = err.toString();
       });

@@ -23,8 +23,33 @@ Read and write Android Storage Access Framework (SAF) documents. Minimum Android
     - Close the stream with `endWriteStream`.
 - To copy between SAF documents and local files, use `copyToLocalFile` or `pasteLocalFile`.
 - Write APIs support the optional `overwrite` and `append` parameters.
-- To skip bytes on the native side rather than in Dart, use the advanced read APIs. This can reduce memory use:
-  - `startReadCustomFileStream`, `readCustomFileStreamChunk`, `skipCustomFileStreamChunk`, `endReadCustomFileStream`
+
+### Advanced Read APIs
+
+#### Skipping Bytes
+
+To skip bytes on the native side rather than in Dart, use the advanced read APIs. This can reduce memory use:
+
+- `startReadCustomFileStream`
+- `readCustomFileStreamChunk`
+- `skipCustomFileStreamChunk`
+- `endReadCustomFileStream`
+
+#### [random_access_source](https://github.com/flutter-cavalry/random_access_source)
+
+Use `readRandomAccessSource` to open a document that implements `RandomAccessSource`.
+
+```dart
+final source = await SafStream().readRandomAccessSource('<SAF file URI>');
+try {
+  await source.mustSeek(10);
+  final data1 = await source.read(16);
+  await source.mustSeek(24);
+  final data2 = await source.read(4);
+} finally {
+  await source.close();
+}
+```
 
 ## Examples
 

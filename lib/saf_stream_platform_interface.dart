@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
+import 'package:random_access_source/random_access_source.dart';
 
 import 'saf_stream_method_channel.dart';
 
@@ -64,6 +65,12 @@ abstract class SafStreamPlatform extends PlatformInterface {
   static set instance(SafStreamPlatform instance) {
     PlatformInterface.verifyToken(instance, _token);
     _instance = instance;
+  }
+
+  Future<RandomAccessSource> readRandomAccessSource(String uri) async {
+    throw UnimplementedError(
+      'readRandomAccessSource() has not been implemented.',
+    );
   }
 
   Future<Stream<Uint8List>> readFileStream(

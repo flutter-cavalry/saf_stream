@@ -1,3 +1,7 @@
+## 4.1.0
+
+- Add `readRandomAccessSource` for seekable SAF documents.
+
 ## 4.0.3
 
 - Update documentation and comments.

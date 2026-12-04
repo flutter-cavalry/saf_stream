@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:random_access_source/random_access_source.dart';
 
+import 'saf_random_access_source.dart';
 import 'saf_stream_jni_io.dart';
 import 'saf_stream_platform_interface.dart';
 
@@ -11,6 +13,18 @@ class MethodChannelSafStream extends SafStreamPlatform {
   final methodChannel = const MethodChannel('saf_stream');
 
   var _session = 0;
+
+  @override
+  Future<RandomAccessSource> readRandomAccessSource(String uri) async {
+    final session = await methodChannel.invokeMethod<String>(
+      'openRandomAccessSource',
+      {'fileUri': uri},
+    );
+    if (session == null) {
+      throw StateError('Unexpected empty random access session');
+    }
+    return SafRandomAccessSource(methodChannel, session);
+  }
 
   @override
   Future<Stream<Uint8List>> readFileStream(
